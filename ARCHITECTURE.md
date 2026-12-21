@@ -1,0 +1,112 @@
+# nexacro-syntax 구조 설계
+
+현재 develop의 README.md를 기준으로 한 설계 제안입니다. 구현과 의존성 설치는 아직 하지 않았습니다. TypeScript로 공유 Module과 두 Adapter를 구성하며, 초기에는 LSP 서버·플러그인 시스템·별도 프로세스를 만들지 않습니다.
+
+## 디렉터리와 의존 방향
+
+```text
+packages/
+  core/src/
+    index.ts           # 외부 Interface와 결과 타입
+    document.ts        # 원문, XML 토큰 범위, CDATA, 위치 매핑
+    lint.ts            # XML/XFDL 검사와 문서 내부 참조 검사
+    format.ts          # XML 및 내장 스크립트의 안전한 편집
+    config.ts          # 공통 기본값, 설정 읽기와 검증
+  cli/src/main.ts      # 파일 탐색, 출력, 종료 코드, 파일 쓰기
+  vscode/
+    src/extension.ts   # 진단과 문서 포맷 Adapter
+    syntaxes/xfdl.tmLanguage.json
+    language-configuration.json
+    package.json       # 언어, grammar, embeddedLanguages 등록
+fixtures/
+  valid/               # 실제 Nexacro 17 대표 XFDL
+  invalid/             # XML 오류, 중복 ID, BindItem 오류
+  formatting/          # 입력과 기대 출력, 보존 조건
+tests/                 # core Interface 및 Adapter 일치 검증
+examples/transaction/
+  client/              # XFDL과 실행 설명
+  server/              # Maven WAR, Spring MVC, MyBatis, DB 초기화
+README.md
+ARCHITECTURE.md
+```
+
+패키지 관리 workspace 하나로 core를 두 Adapter가 직접 참조합니다. core는 VS Code, CLI, 예제 서버에 의존하지 않습니다.
+
+```mermaid
+flowchart TD
+  CLI[CLI Adapter] --> CORE[core Module Interface]
+  VSC[VS Code Adapter] --> CORE
+  CFG[동일한 설정 resolver] --> CORE
+  CORE --> DOC[원문 및 XML 범위 모델]
+  DOC --> LINT[구조 및 참조 검사]
+  DOC --> FMT[XML 및 CDATA 편집]
+  LINT --> DIAG[원문 범위 진단]
+  FMT --> EDIT[원문 기준 TextEdit]
+  DIAG --> CLI
+  DIAG --> VSC
+  EDIT --> CLI
+  EDIT --> VSC
+  GRAM[TextMate XML 및 JavaScript grammar] --> UI[VS Code 구문 강조]
+```
+
+## 공유 Module의 Interface
+
+core의 외부 seam은 `lint(document, config)`와 `format(document, config)`입니다. document는 URI와 원문 텍스트를 포함하고 config는 검증된 유효 설정입니다. lint는 코드·심각도·메시지·원문 범위 목록을, format은 서로 겹치지 않는 원문 기준 편집과 처리 불가 사유를 반환합니다. 파일 쓰기와 UI 표시는 Adapter가 수행합니다. 위치 계산과 Nexacro 규칙의 복잡성을 core 내부 Implementation에 모아 두 호출자가 같은 동작을 사용합니다.
+
+범위는 JavaScript 문자열의 UTF-16 offset, 끝 제외로 통일합니다. 줄 시작 테이블로 VS Code의 0 기반 line/character 및 CLI의 1 기반 표시 위치로 변환합니다. CRLF, 한글, 보조 평면 문자 앞뒤를 fixture로 고정합니다. CDATA 본문은 원문의 연속 구간으로 보관하고 스크립트 상대 offset에 본문 시작 offset을 더합니다. 가상 들여쓰기나 wrapper가 필요하면 그 구간 매핑을 명시하며, 변환된 문자열의 위치를 원문 위치로 직접 사용하지 않습니다.
+
+## XML, CDATA와 포맷 보존
+
+XML을 객체로 바꿔 전체 재직렬화하지 않습니다. 원문과 토큰 범위에 태그·속성·주석·CDATA 및 필요한 부모 관계만 붙입니다. 검증 파서와 원문 범위 추출은 분리하되 XML 문법 자체를 정규식으로 재구현하지 않습니다. 범위를 제공하는 기존 XML parser/CST 도구를 우선 검증하고, 부족한 부분만 원문 delimiter 범위 추적으로 보완합니다.
+
+포맷은 요소 사이에서 안전하다고 확인한 공백과 Script CDATA 본문에만 편집을 만듭니다. 속성 순서·따옴표·entity 표기·텍스트 노드·주석·CDATA 시작/끝 표기는 원문을 유지합니다. mixed content, 의미를 판단할 수 없는 공백과 미지원 구문은 그대로 둡니다. XML 오류이면 파일 포맷을 중단하고 쓰지 않습니다. 내장 스크립트 파싱 실패도 전체 포맷 실패로 반환하여 부분 저장을 피합니다.
+
+JavaScript 포맷은 Prettier를 우선 사용하되 Nexacro 17 실제 구문 fixture로 호환성을 먼저 확인합니다. 문자열의 원문 표기까지 보존해야 하므로 문자열·정규식·템플릿 literal 내부는 변경하지 않는 편집으로 제한하고, 후보 출력의 토큰 값 및 주석 연결과 파싱 결과를 검증합니다. 이 조건을 만족하지 못하는 구간은 포맷하지 않고 사유를 반환합니다. 새 `]]>`가 생기면 거부합니다. 일반 JavaScript formatter만으로 Nexacro 실행 동작 보존이 증명된다고 보지 않으며, 대표 예제의 Nexacro 실행 확인을 완료 조건으로 둡니다. 두 번째 포맷 결과가 첫 번째와 같아야 합니다.
+
+## 린터와 설정 일치
+
+XML 문법 검사 후 XFDL 루트, Form 및 지원하는 선언 구조를 검사합니다. 중복 ID는 선언을 소유한 Form/컨테이너/Dataset 등 규칙별 범위에서 검사하며 문자열 전체 검색으로 판정하지 않습니다. BindItem의 Dataset과 컬럼은 해당 문서의 선언 및 소유 범위로 해석합니다. 외부 Dataset, 동적 생성, 표현식 참조는 확인 불가로 분류하고 확정 오류로 보고하지 않습니다. 태그·속성별 필수 조건과 scope 규칙은 Nexacro 17 문서 및 실제 fixture에 근거해 추가합니다.
+
+공통 resolver가 파일 디렉터리에서 상위 workspace/project까지 가장 가까운 `nexacro-syntax.json` 하나를 찾고 기본값과 합칩니다. 초기 옵션은 들여쓰기와 검사 심각도 정도로 제한하고 알 수 없는 키·잘못된 값은 설정 오류로 처리합니다. CLI와 VS Code 모두 같은 resolver를 사용하며 VS Code 전용 규칙 설정은 만들지 않습니다. 저장 시 포맷 같은 실행 여부만 편집기 설정으로 둡니다. 개행 형식은 원문에서 보존합니다. 설정 파일 변경 시 열린 문서를 재검사합니다.
+
+CLI는 파일/디렉터리를 탐색하고 `lint`, `format --check`, `format --write`를 제공합니다. 정상 0, 진단 오류 또는 포맷 필요 1, 설정·입출력·처리 실패 2로 구분합니다. 쓰기 전 결과가 성공인지 확인하고 원문 변경 여부를 재확인합니다. VS Code는 DiagnosticCollection과 DocumentFormattingEditProvider를 사용하고 기본 저장 시 포맷 기능에 연결합니다. 편집 중 검사는 debounce하고 문서 version이 달라진 결과를 버립니다.
+
+## VS Code 구문 강조와 후속 IntelliSense
+
+TextMate grammar에서 XML 패턴을 활용하고 Script CDATA 구간만 `source.js`에 연결합니다. `embeddedLanguages`로 해당 scope를 JavaScript에 매핑합니다. XML/JavaScript grammar 재사용 가능 여부와 배포 라이선스는 구현 전에 확인합니다. CDATA 종료, 주석, 문자열을 포함한 grammar fixture를 둡니다. 초기에는 semantic tokens와 자체 하이라이터를 만들지 않습니다.
+
+IntelliSense는 후속 작업입니다. CompletionItemProvider가 core 문서 모델의 선언과 커서 문맥을 사용해 태그·속성·컴포넌트·Dataset·컬럼을 제안하도록 확장합니다. JavaScript 기본 완성이나 embeddedLanguages 등록만으로 Nexacro 의미 분석이 제공된다고 가정하지 않습니다. 초기 린터를 위해 필요한 선언 모델을 재사용하되 전역 인덱스나 LSP는 실제 필요가 생길 때 검토합니다.
+
+## 라이브러리 선택 근거와 확인 과제
+
+- [VS Code 언어 기능](https://code.visualstudio.com/api/language-extensions/programmatic-language-features): 진단·포맷·완성 Provider를 직접 연결할 수 있어 초기 LSP 비용을 피합니다.
+- [TextMate 구문 강조](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide), [내장 언어](https://code.visualstudio.com/api/language-extensions/embedded-languages): 편집기의 grammar와 언어 매핑을 우선 활용합니다. 구문 강조 문서는 이번 웹 조회에서 접근 실패했으므로 구현 시 재확인합니다.
+- [Prettier 플러그인 문서](https://prettier.io/docs/plugins), [공식 XML 플러그인](https://github.com/prettier/plugin-xml): 기존 포맷 도구를 먼저 평가합니다. XML 전체 재출력은 원문 표기 보존 요구와 충돌할 수 있으므로 기본 경로로 채택하지 않고 fixture 평가 대상으로 둡니다. JavaScript 부분 포맷도 위 보존 검사를 통과해야 채택합니다.
+- [saxes 공식 저장소](https://github.com/lddubeau/saxes): XML 스트리밍 검증 후보지만 조회 시 archived 상태이므로 기본 의존성으로 확정하지 않습니다. 위치와 CDATA 원문 범위를 제공하는 유지보수 중 도구를 비교한 후 결정합니다. 현재 설계는 특정 parser의 위치 정확성을 검증한 결과가 아닙니다.
+- [Nexacro 17 파일 구조](https://docs.tobesoft.com/advanced_development_guide_nexacro_17_en_kr/6a355565095151fa), [transaction 가이드](https://docs.tobesoft.com/developer_guide_nexacro_17_ko.pdf#page=169): README가 제시한 규칙 확인 출처입니다. 이번 설계에서는 전체 스키마와 전송 프로토콜을 검증하지 않았으므로 이를 구현 확정사항으로 취급하지 않습니다.
+
+## 검증 fixture와 완료 조건
+
+core의 동일 Interface로 정상/비정상 XFDL, 범위별 중복 ID, 정상 및 누락 Dataset/컬럼, 동적·외부 참조를 검사합니다. 포맷 fixture는 CRLF/LF, BOM, entity, 속성 따옴표, mixed content, 여러 Script, 빈 CDATA, 주석, 문자열과 정규식, 비 ASCII 위치를 포함합니다. 원문 보존 구간 동일성, 편집 범위 유효성, 문자열 값 및 스크립트 구조 보존, 멱등성을 검증합니다.
+
+두 Adapter에 같은 입력/설정을 넣어 진단 코드·메시지·원문 범위와 최종 텍스트가 일치하는지 확인합니다. CLI 종료 코드와 쓰기 실패 처리, VS Code 진단 위치·문서 버전·저장 시 포맷, TextMate scope를 확인합니다. 대표 XFDL은 Nexacro 17 실행 환경에서 포맷 전후 이벤트 및 transaction 결과를 비교합니다. 자동 테스트와 실제 편집기/런타임 확인 결과는 별도로 기록합니다.
+
+## 연동 예제의 독립성
+
+```mermaid
+sequenceDiagram
+  participant X as 예제 XFDL
+  participant S as Spring MVC (Tomcat 9)
+  participant M as MyBatis Mapper XML
+  participant D as 예제 DB
+  X->>S: Form.transaction 요청
+  S->>M: Dataset에서 검증한 입력 전달
+  M->>D: 매개변수 SQL
+  D-->>M: 결과
+  M-->>S: 조회 결과
+  S-->>X: Nexacro Dataset/오류 응답
+```
+
+예제는 Java 8, Spring Framework 5, Tomcat 9용 WAR와 명시적 Spring 설정을 사용하며 Spring Boot를 도입하지 않습니다. [Spring 5.3 문서](https://docs.spring.io/spring-framework/docs/5.3.x/reference/html/web.html), [Tomcat 9 문서](https://tomcat.apache.org/tomcat-9.0-doc/), [MyBatis 문서](https://mybatis.org/mybatis-3/sqlmap-xml.html)를 구현 기준으로 확인합니다. 정확한 패치 버전과 Nexacro 요청/응답 변환 라이브러리 및 사용 권한은 예제 구현 전에 확인할 항목입니다. 검증되지 않은 JSON 응답을 Nexacro Dataset 응답으로 대체하지 않습니다.
+
+클라이언트 Dataset, 요청 endpoint, Mapper, 테이블 초기화 및 성공/실패 흐름을 예제 README에 대응시킵니다. 도구 테스트는 서버나 DB를 기동하지 않습니다. core는 Java 코드나 Mapper SQL을 분석하지 않고 XFDL 내부에서 확인 가능한 정보만 검사합니다. 예제 서버의 빌드와 실행 검증은 별도 절차이며 CLI 설치 방식과 Marketplace 배포는 README대로 미정입니다.
