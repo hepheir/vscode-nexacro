@@ -1,0 +1,2 @@
+import {build} from 'esbuild';
+for (const [entry,outfile] of [['packages/core/src/index.ts','dist/core.cjs'],['packages/cli/src/main.ts','dist/cli.cjs'],['packages/vscode/src/extension.ts','packages/vscode/dist/extension.cjs']]) await build({entryPoints:[entry],outfile,bundle:true,platform:'node',format:'cjs',external:['vscode','prettier','@prettier/sync'],banner:entry.includes('/cli/')?{js:'#!/usr/bin/env node'}:{}});

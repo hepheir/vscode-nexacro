@@ -1,0 +1,36 @@
+{
+  "name": "nexacro-syntax",
+  "version": "1.0.0",
+  "description": "Nexacro 17의 `.xfdl` 파일을 위한 CLI와 VS Code 확장입니다. XFDL의 XML 구조와 `<Script>`의 CDATA에 들어 있는 Nexacro 스크립트를 다룹니다.",
+  "main": "index.js",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "npm run typecheck && node build.mjs",
+    "test": "npm run build && node --test tests/*.test.cjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@prettier/sync": "^0.6.1",
+    "fast-xml-parser": "^5.12.1",
+    "prettier": "^3.10.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  },
+  "private": true,
+  "bin": {
+    "nexacro-syntax": "dist/cli.cjs"
+  },
+  "files": [
+    "dist/cli.cjs"
+  ]
+}

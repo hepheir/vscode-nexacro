@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FDL version="2.1">
+ <Form id="Demo" width="800" height="600">
+  <Layouts><Layout><Button id="btnRun" text="실행"/></Layout></Layouts>
+  <Objects><Dataset id="dsMain"><ColumnInfo><Column id="name" type="STRING" size="256"/></ColumnInfo></Dataset></Objects>
+  <Bind><BindItem id="bindName" compid="btnRun" propid="text" datasetid="dsMain" columnid="name"/></Bind>
+  <Script type="xscript5.1"><![CDATA[
+this.btnRun_onclick = function(obj, e) {
+    this.alert("문자열 > 값");
+};
+]]></Script>
+ </Form>
+</FDL>
