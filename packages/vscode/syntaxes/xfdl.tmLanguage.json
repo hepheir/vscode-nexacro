@@ -1,0 +1,19 @@
+{
+  "scopeName": "source.xfdl",
+  "patterns": [
+    {
+      "begin": "(<Script\\b(?![^>]*\\btype\\s*=\\s*[\"\\'](?!xscript5\\.1[\"\\']))[^>]*>)(\\s*)(<!\\[CDATA\\[)",
+      "end": "(\\]\\]>)(\\s*)(</Script>)",
+      "name": "meta.embedded.block.javascript",
+      "contentName": "source.js",
+      "patterns": [
+        {
+          "include": "source.js"
+        }
+      ]
+    },
+    {
+      "include": "text.xml"
+    }
+  ]
+}

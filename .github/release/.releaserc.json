@@ -1,9 +1,36 @@
 {
-  "branches": ["main"],
+  "branches": [
+    "main"
+  ],
   "tagFormat": "v${version}",
   "plugins": [
-    ["@semantic-release/commit-analyzer", {"preset": "conventionalcommits"}],
-    ["@semantic-release/release-notes-generator", {"preset": "conventionalcommits"}],
-    ["@semantic-release/github", {"successComment": false, "failComment": false, "releasedLabels": false, "addReleases": false}]
+    [
+      "@semantic-release/commit-analyzer",
+      {
+        "preset": "conventionalcommits"
+      }
+    ],
+    [
+      "@semantic-release/release-notes-generator",
+      {
+        "preset": "conventionalcommits"
+      }
+    ],
+    "./prepare.mjs",
+    [
+      "@semantic-release/github",
+      {
+        "successComment": false,
+        "failComment": false,
+        "releasedLabels": false,
+        "addReleases": false,
+        "assets": [
+          {
+            "path": "../../artifacts/nexacro-syntax.vsix",
+            "label": "VS Code extension (VSIX)"
+          }
+        ]
+      }
+    ]
   ]
 }

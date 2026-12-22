@@ -1,0 +1,42 @@
+{
+  "name": "nexacro-syntax",
+  "displayName": "Nexacro Syntax",
+  "description": "XFDL diagnostics, safe formatting and highlighting",
+  "version": "0.1.0",
+  "publisher": "local-nexacro",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "onLanguage:xfdl"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "xfdl",
+        "extensions": [
+          ".xfdl"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "xfdl",
+        "scopeName": "source.xfdl",
+        "path": "./syntaxes/xfdl.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript"
+        }
+      }
+    ]
+  },
+  "dependencies": {
+    "prettier": "^3.10.3",
+    "@prettier/sync": "^0.6.1"
+  }
+}

@@ -1,0 +1,1 @@
+import {execFileSync} from 'node:child_process';import{mkdirSync}from'node:fs';mkdirSync('artifacts',{recursive:true});execFileSync('npm',['ci','--omit=dev','--prefix','packages/vscode'],{stdio:'inherit'});execFileSync('npx',['--no-install','vsce','package','--allow-missing-repository','--out','../../artifacts/nexacro-syntax.vsix'],{cwd:'packages/vscode',stdio:'inherit'});

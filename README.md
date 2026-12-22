@@ -33,3 +33,17 @@ CLI 설치 방식과 VS Code Marketplace 배포 여부는 미정입니다.
 
 - [Nexacro 17 파일 구조](https://docs.tobesoft.com/advanced_development_guide_nexacro_17_en_kr/6a355565095151fa)
 - [Nexacro 17 transaction 가이드](https://docs.tobesoft.com/developer_guide_nexacro_17_ko.pdf#page=169)
+
+## 설치
+
+[GitHub Releases](https://github.com/hepheir/vscode-nexacro/releases)에서
+`nexacro-syntax.vsix`를 다운로드하세요. VS Code Extensions 화면의 `...` 메뉴에서
+`Install from VSIX...`를 선택하거나 다음 명령을 실행합니다.
+
+```sh
+code --install-extension nexacro-syntax.vsix
+```
+
+소스에서는 Node.js 26 환경에서 `npm ci` 후 `npm run package:vsix`를 실행하세요.
+산출물은 `artifacts/nexacro-syntax.vsix`입니다. 릴리즈 빌드는 semantic-release가
+계산한 버전을 VSIX manifest에 반영하며, 패키징 실패 시 발행하지 않습니다.
