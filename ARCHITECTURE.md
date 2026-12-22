@@ -110,3 +110,93 @@ sequenceDiagram
 예제는 Java 8, Spring Framework 5, Tomcat 9용 WAR와 명시적 Spring 설정을 사용하며 Spring Boot를 도입하지 않습니다. [Spring 5.3 문서](https://docs.spring.io/spring-framework/docs/5.3.x/reference/html/web.html), [Tomcat 9 문서](https://tomcat.apache.org/tomcat-9.0-doc/), [MyBatis 문서](https://mybatis.org/mybatis-3/sqlmap-xml.html)를 구현 기준으로 확인합니다. 정확한 패치 버전과 Nexacro 요청/응답 변환 라이브러리 및 사용 권한은 예제 구현 전에 확인할 항목입니다. 검증되지 않은 JSON 응답을 Nexacro Dataset 응답으로 대체하지 않습니다.
 
 클라이언트 Dataset, 요청 endpoint, Mapper, 테이블 초기화 및 성공/실패 흐름을 예제 README에 대응시킵니다. 도구 테스트는 서버나 DB를 기동하지 않습니다. core는 Java 코드나 Mapper SQL을 분석하지 않고 XFDL 내부에서 확인 가능한 정보만 검사합니다. 예제 서버의 빌드와 실행 검증은 별도 절차이며 CLI 설치 방식과 Marketplace 배포는 README대로 미정입니다.
+
+## 현재 구현을 설명하는 다이어그램
+
+다음 그림은 사용 흐름과 책임을 요약합니다. 로컬 develop에는 공유 린터·포맷터, CLI와 VS Code 진단·포맷 Provider 및 CI 검증 기반이 반영되어 있습니다. 구문 강조 설정과 패키징, 탐색·자동완성·정적 XML 이름 변경의 확장은 `feat/language-tools` 작업 워크트리에 있으며 아직 develop에 병합하지 않았습니다. 따라서 그림의 모든 기능이 develop에서 제공된다는 의미는 아닙니다. 앞선 설계 및 후속 연동 예제 계획은 그대로 유지합니다.
+
+### 유스케이스
+
+```mermaid
+flowchart LR
+  Developer[개발자] --> CliLint[CLI 검사]
+  Developer --> CliFormat[CLI 포맷 확인 및 쓰기]
+  CI[CI] --> CliLint
+  CI --> CliFormat
+  Developer --> EditorLint[VS Code 검사]
+  Developer --> EditorFormat[VS Code 문서 포맷]
+  Developer --> Highlight[VS Code XML 및 CDATA 구문 강조]
+  Developer --> Navigation[VS Code 자동완성 및 정의·호버·참조 탐색]
+  Developer --> Rename[VS Code 정적 XML 이름 변경]
+  CliLint --> Diagnostics[원문 위치 진단]
+  EditorLint --> Diagnostics
+  CliFormat --> Edits[보존 조건을 통과한 편집]
+  EditorFormat --> Edits
+  Rename --> Safety[유일한 선언·충돌·미분석 참조 확인]
+  Safety --> SafeEdit[안전한 XML 편집 또는 거부]
+```
+
+CI 행위자는 CLI가 제공하는 검사·포맷 확인을 자동화할 수 있는 사용자를 뜻합니다. 현재 develop의 workflow는 타입 검사와 단위 테스트를 실행하며 별도의 CLI lint/format 단계가 직접 등록되어 있는 것은 아닙니다.
+
+### 개념 클래스와 의존 관계
+
+아래 이름은 책임을 설명하기 위한 **개념 이름**입니다. 같은 이름의 TypeScript 클래스가 실제로 선언되어 있다는 뜻은 아닙니다. `XfdlCore`는 core의 함수 Interface, `LanguageModel`은 작업 브랜치의 언어 모델 함수, `TextMateGrammar`는 VS Code 확장의 설정 파일에 대응합니다.
+
+```mermaid
+classDiagram
+  class CliAdapter
+  class VsCodeAdapter
+  class XfdlCore
+  class XfdlAnalysis
+  class ScriptAnalysis
+  class LanguageModel
+  class TextMateGrammar
+  CliAdapter --> XfdlCore : 검사 및 포맷
+  VsCodeAdapter --> XfdlCore : 진단 및 편집 요청
+  XfdlCore --> XfdlAnalysis : XML 구조와 원문 범위
+  XfdlCore --> ScriptAnalysis : 안전한 Script 포맷 검증
+  VsCodeAdapter --> LanguageModel : 완성 및 탐색과 이름 변경
+  LanguageModel --> XfdlAnalysis : 선언 및 정적 XML 참조
+  LanguageModel --> ScriptAnalysis : 정적 AST 참조
+  VsCodeAdapter ..> TextMateGrammar : 확장 manifest에 설정 등록
+```
+
+TextMate 설정은 런타임 Provider가 호출하는 분석기가 아니라 VS Code가 읽는 별도 구문 강조 기여 설정입니다. Script 이름 변경은 현재 거부하며, 동적 참조를 추측하여 수정하지 않습니다.
+
+### 입력부터 결과까지의 시퀀스
+
+```mermaid
+sequenceDiagram
+  actor User as 개발자 또는 CI
+  participant Adapter as CLI 또는 VS Code Adapter
+  participant Core as XfdlCore
+  participant XML as XfdlAnalysis
+  participant Script as ScriptAnalysis
+  participant Model as LanguageModel
+  User->>Adapter: XFDL 원문 및 작업 입력
+  alt 검사
+    Adapter->>Core: 원문과 공통 설정으로 lint
+    Core->>XML: 문법·구조·정적 바인딩 검사
+    XML-->>Core: 원문 범위 진단
+    Core-->>Adapter: 코드·메시지·UTF-16 범위
+    Adapter-->>User: CLI 위치·종료 코드 또는 Problems 진단
+  else 포맷
+    Adapter->>Core: 원문과 공통 설정으로 format
+    Core->>XML: XML 유효성 및 보존할 원문 구간 확인
+    XML-->>Core: 구조 및 원문 범위
+    Core->>Script: 지원 구문의 포맷 후보와 AST 보존 확인
+    Script-->>Core: 안전한 후보 또는 원문 보존
+    Core-->>Adapter: 원문 기준 편집 또는 처리 실패
+    Adapter-->>User: 확인 결과·파일 쓰기 또는 TextEdit
+  else 정의 이동 - 작업 브랜치의 VS Code 기능
+    Adapter->>Model: 원문과 커서 offset
+    Model->>XML: 범위별 선언과 정적 XML 참조 추출
+    XML-->>Model: 선언 및 참조의 원문 위치
+    Model->>Script: 지원되는 정적 Script 참조 추출
+    Script-->>Model: AST에서 원문으로 매핑한 위치
+    Model-->>Adapter: 유일한 선언 범위 또는 결과 없음
+    Adapter-->>User: 현재 문서 URI의 Location 또는 결과 없음
+  end
+```
+
+시퀀스의 참여자는 개념적 책임이며 실제 함수 호출 스택과 일대일 대응하지 않습니다. CLI는 정의 이동을 제공하지 않습니다. UTF-16 offset을 CLI의 표시 위치 또는 VS Code의 Range/Location으로 바꾸는 책임은 Adapter에 있습니다.
