@@ -1,0 +1,20 @@
+import {mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import assert from 'node:assert/strict';
+import semanticRelease from 'semantic-release';
+const cwd=mkdtempSync(`${tmpdir()}/nexacro-release-`);
+const git=(...args)=>execFileSync('git',args,{cwd,stdio:'pipe'}).toString().trim();
+git('init','-b','main'); git('config','user.name','Test'); git('config','user.email','test@example.com');
+git('remote','add','origin',cwd);
+const commit=message=>git('commit','--allow-empty','-m',message);
+const config={branches:['main'],repositoryUrl:cwd,dryRun:true,ci:false,plugins:[['@semantic-release/commit-analyzer',{preset:'conventionalcommits'}]]};
+async function expect(message,version){commit(message);const result=await semanticRelease(config,{cwd});assert.equal(result && result.nextRelease.version,version);if(result)git('tag',`v${version}`);}
+await expect('docs: setup',false);
+await expect('feat: first','1.0.0');
+assert.equal(await semanticRelease(config,{cwd}),false);
+await expect('fix: repair','1.0.1');
+await expect('feat: new feature','1.1.0');
+await expect('feat!: incompatible API','2.0.0');
+await expect('docs: update',false);
+console.log('PASS: initial, duplicate, patch, minor, major, docs');
