@@ -75,3 +75,9 @@ Dataset/Column의 ID 및 BindItem datasetid/columnid에서 정의 이동·호버
 지원하는 일반 XML Script 본문 안에서 **Refactor...**를 열면 **Script XML 본문을 CDATA로 변환**을 선택할 수 있습니다. 디코딩된 스크립트 문자열을 그대로 CDATA에 넣는 실제 WorkspaceEdit입니다. 이미 CDATA이거나 미완성·미지원 본문, XML 오류, CR 또는 `]]>`가 있는 본문에는 액션을 제공하지 않습니다. 이 액션은 함수 추출이나 JS 이름 변경이 아닙니다.
 
 구현 근거: [Nexacro 17 컴포넌트·이벤트·중첩 경로 가이드](https://docs.tobesoft.com/development_tools_guide_nexacro_17_en_kr/291573eaa68db4ad), [VS Code 언어 Provider 공식 문서](https://code.visualstudio.com/api/language-extensions/programmatic-language-features). 파일 간 참조는 외부 Form 로딩과 프로젝트 서비스 경로 해석이 없어 이번 구현에서 제외했습니다. 실제 Nexacro 런타임 검증은 별도입니다.
+
+## Output 로그
+
+**View → Output**을 열고 채널 목록에서 **Nexacro Syntax**를 선택합니다. 활성화 및 포맷 성공은 Info, 처리 실패는 Error, 반복 린트 결과는 Debug 수준입니다. **Developer: Set Log Level...** 명령에서 이 채널의 로그 수준을 선택할 수 있습니다. Debug를 켜면 린트 결과 개수를 확인할 수 있습니다. 소스 본문·경로·민감한 설정값·원본 예외 메시지는 기록하지 않습니다.
+
+공식 API: [LogOutputChannel](https://code.visualstudio.com/api/references/vscode-api#LogOutputChannel). `window.createOutputChannel("Nexacro Syntax", {log:true})`로 만들고 ExtensionContext.subscriptions에 등록해 해제합니다. 로깅은 활성화 시 자동으로 시작합니다.
