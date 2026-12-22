@@ -10,7 +10,9 @@
     "build": "npm run typecheck && node build.mjs",
     "test": "npm run build && node --test tests/*.test.cjs",
     "typecheck": "tsc --noEmit",
-    "package:vsix": "npm run build && node scripts/package.mjs"
+    "package:vsix": "npm run build && node scripts/package.mjs",
+    "package": "npm run package:vsix",
+    "pack:cli": "npm run build && node -e \"require('node:fs').mkdirSync('artifacts',{recursive:true})\" && npm pack --pack-destination artifacts"
   },
   "keywords": [],
   "author": "",
@@ -26,7 +28,9 @@
     "@types/vscode": "^1.150.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "^0.28.2",
-    "typescript": "^7.1.2"
+    "typescript": "^7.1.2",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
   },
   "private": true,
   "bin": {

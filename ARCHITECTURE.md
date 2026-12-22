@@ -200,3 +200,23 @@ sequenceDiagram
 ```
 
 시퀀스의 참여자는 개념적 책임이며 실제 함수 호출 스택과 일대일 대응하지 않습니다. CLI는 정의 이동을 제공하지 않습니다. UTF-16 offset을 CLI의 표시 위치 또는 VS Code의 Range/Location으로 바꾸는 책임은 Adapter에 있습니다.
+
+## 작업 브랜치의 Script 본문 분석 갱신
+
+`feat/language-tools`의 공통 `scripts()` 추출기는 Form 바로 아래 Script 요소를 먼저 식별하고 `type="xscript5.1"`만 분석합니다. 기존 작업본과 fixture 호환을 위해 type 생략도 허용하지만 이것을 Nexacro 런타임의 기본 type 보장으로 해석하지 않습니다. 다른 type과 Script 밖 CDATA는 스크립트 분석에서 제외합니다. CDATA는 언어 식별자가 아니라 본문을 XML로 표현하는 방식입니다.
+
+추출 결과는 디코딩한 코드, 원문 본문 범위, 디코딩 offset에서 원문 UTF-16 offset으로의 매핑 및 표현별 재인코더입니다. CDATA 본문은 그대로 읽고 일반 XML 텍스트는 XML 기본 엔티티와 숫자 문자 참조를 디코딩합니다. 탐색과 자동완성의 AST 및 포맷은 같은 추출기를 사용합니다. 정의·참조 위치는 엔티티의 길이에 영향을 받지 않고 원문 위치로 매핑합니다. 현재 진단은 XML/XFDL 검사이며 JavaScript 파싱 실패를 Nexacro 구문 오류라고 단정해 진단하지 않습니다.
+
+포맷은 AST 보존 조건을 통과하는 경우에만 본문을 대체합니다. 일반 XML 텍스트는 &, <, >를 재인코딩하여 CDATA로 바꾸지 않고, CDATA는 경계를 유지합니다. 엔티티의 원래 철자(예: 숫자 참조)는 정규화될 수 있으나 디코딩한 스크립트 의미를 보존합니다. 혼합 CDATA/텍스트·자식 마크업·알 수 없는 엔티티·지원하지 않는 type 또는 파싱 불가 구문은 본문을 유지합니다. TextMate는 지원 Script의 CDATA에만 JavaScript grammar를 연결하며 일반 XML Script 본문의 엔티티 디코딩 기반 화면 강조는 아직 제공하지 않습니다.
+
+이 내용은 작업 브랜치 구현 설명이며 develop 병합이나 실제 Nexacro 17 런타임 호환성 검증을 뜻하지 않습니다.
+
+### P0 위치 계약과 편집 중 영역 판정
+
+작업 브랜치의 공통 Script 모델은 `offset(decodedOffset)` 및 `decodedOffset(rawOffset)` 양방향 UTF-16 매핑과 `contains`를 제공합니다. 엔티티 내부와 surrogate pair 중간은 정확한 코드 경계가 아니므로 역매핑은 undefined, 정방향 요청은 RangeError로 거부합니다. 지원 본문은 끝 제외 범위이며 닫는 태그와 CDATA 구분자는 포함하지 않습니다. EOF에서 닫히지 않은 지원 Script는 편집 중 모델로 읽을 수 있고 EOF 커서 자동완성을 허용하되 포맷은 하지 않습니다.
+
+자동완성은 `scriptAt`으로 지원 영역을 판정하고 디코딩 코드에서 this 문맥을 해석합니다. XML 속성 완성은 현재 시작 태그 안으로 제한하고 주석·Script 밖 CDATA에서는 제안하지 않습니다. 탐색과 포맷도 동일 scripts 모델을 사용합니다. CRLF는 원문 UTF-16 길이를 보존하며 XML 본문의 엔티티 표현 정규화 정책은 앞 절과 같습니다. 새로운 캐시·가상 문서·TS 서비스는 이번 P0에서 도입하지 않았습니다.
+
+### 통합 상태
+
+위 작업 브랜치 설명은 개발 중 상태를 기록한 것입니다. 이번 통합에서는 Script 공통 추출·위치 매핑과 정적 언어 Provider 및 코드 액션을 develop/main 배포 대상으로 포함합니다. 기존 semantic-release 및 VSIX 버전 주입·첨부 흐름을 그대로 사용합니다.

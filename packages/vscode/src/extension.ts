@@ -1,6 +1,8 @@
+import {register} from './language';
 import * as vscode from 'vscode';
 import {lint,format,resolveConfig} from '../../core/src';
 export function activate(context:vscode.ExtensionContext){
+ register(context);
  const collection=vscode.languages.createDiagnosticCollection('nexacro');context.subscriptions.push(collection);
  const update=(doc:vscode.TextDocument)=>{if(doc.languageId!=='xfdl')return;try{collection.set(doc.uri,lint(doc.getText(),resolveConfig(doc.uri.fsPath)).map(d=>{const result=new vscode.Diagnostic(new vscode.Range(doc.positionAt(d.start),doc.positionAt(d.end)),d.message,vscode.DiagnosticSeverity.Error);result.code=d.code;result.source='nexacro';return result;}));}catch(e){collection.set(doc.uri,[new vscode.Diagnostic(new vscode.Range(0,0,0,0),String(e))]);}};
  context.subscriptions.push(vscode.workspace.onDidOpenTextDocument(update),vscode.workspace.onDidChangeTextDocument(e=>update(e.document)),vscode.workspace.onDidCloseTextDocument(d=>collection.delete(d.uri)));

@@ -5,6 +5,7 @@ function files(p:string):string[]{return fs.statSync(p).isDirectory()?fs.readdir
 try {
  const [command,...args]=process.argv.slice(2);if(!['lint','format'].includes(command))throw Error('사용법: node dist/cli.cjs lint|format [--check|--write] 경로');
  if(command==='format' && args.includes('--check')===args.includes('--write'))throw Error('--check 또는 --write 하나를 지정하세요.');
+ if(args.some(a=>a.startsWith('--')&&!['--check','--write'].includes(a))||(command==='lint'&&args.some(a=>a.startsWith('--'))))throw Error('지원하지 않는 옵션입니다.');
  const inputs=args.filter(a=>!a.startsWith('--'));if(!inputs.length)throw Error('입력 경로가 필요합니다.');
  for(const file of inputs.flatMap(files)){
   const text=fs.readFileSync(file,'utf8'),config=resolveConfig(file);
