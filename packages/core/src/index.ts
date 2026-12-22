@@ -1,3 +1,4 @@
+import {scripts} from './scripts';
 import { format as formatScript } from '@prettier/sync';
 import { XMLValidator } from 'fast-xml-parser';
 import fs from 'node:fs';
@@ -17,14 +18,14 @@ export function resolveConfig(file:string):Config {
     const parent=path.dirname(dir); if(parent===dir)return {...defaults}; dir=parent;
   }
 }
-type Node={name:string;start:number;end:number;attrs:Record<string,{value:string;start:number;end:number}>;parent?:Node};
+type Node={name:string;start:number;end:number;closeEnd?:number;closeStart?:number;attrs:Record<string,{value:string;start:number;end:number}>;parent?:Node};
 // XML 유효성은 라이브러리가 검사하고, 아래 스캐너는 원문 범위만 추출합니다.
-function nodes(text:string):Node[] {
+export function nodes(text:string):Node[] {
  const result:Node[]=[];const stack:Node[]=[];
  const tokens=/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!DOCTYPE[\s\S]*?>|<\/?[A-Za-z_][\w:.-]*(?:[^>"']|"[^"]*"|'[^']*')*>/g;
  for(const m of text.matchAll(tokens)) {
   const raw=m[0];if(raw.startsWith('<!')||raw.startsWith('<?'))continue;
-  if(raw.startsWith('</')){stack.pop();continue;}
+  if(raw.startsWith('</')){const n=stack.pop();if(n){n.closeEnd=m.index!+raw.length;n.closeStart=m.index!;}continue;}
   const name=/^<([^\s/>]+)/.exec(raw)![1]; const attrs:Node['attrs']={};
   for(const a of raw.matchAll(/([^\s=<>]+)\s*=\s*(["'])(.*?)\2/gs)) {const start=m.index!+a.index!+a[0].indexOf(a[2])+1;attrs[a[1]]={value:a[3],start,end:start+a[3].length};}
   const n:Node={name,start:m.index!,end:m.index!+raw.length,attrs,parent:stack.at(-1)};result.push(n);if(!raw.endsWith('/>'))stack.push(n);
@@ -54,7 +55,8 @@ export type Edit={start:number;end:number;text:string};
 export function format(text:string,config:Config=defaults):Edit[] {
  if(lint(text,config).some(d=>d.code==='xml'))throw Error('XML 오류로 포맷할 수 없습니다.');
  // 문자열/CDATA/텍스트 노드는 그대로 보존하고 요소 사이의 줄 들여쓰기만 정리합니다.
- const stripped=text.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g,'');
+ let masked=text;for(const script of [...scripts(text)].reverse())masked=masked.slice(0,script.start)+masked.slice(script.start,script.end).replace(/[^\r\n]/g,' ')+masked.slice(script.end);
+ const stripped=masked.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g,'');
  if(/>[^<]*[^\s<][^<]*</.test(stripped))return [];
  const all=nodes(text),edits:Edit[]=[];
  const protectedRanges=[...text.matchAll(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g)].map(m=>[m.index!,m.index!+m[0].length]);
@@ -71,17 +73,22 @@ export function format(text:string,config:Config=defaults):Edit[] {
   let depth=0;for(let p=parent;p;p=p.parent)depth++;
   const value=' '.repeat(depth*config.indent);if(value!==m[2])edits.push({start,end,text:value});
  }
- for(const m of text.matchAll(/<Script\b[^>]*>\s*<!\[CDATA\[([\s\S]*?)\]\]>\s*<\/Script>/g)) {
-  const original=m[1], start=m.index!+m[0].indexOf('<![CDATA[')+9;
+ for(const script of scripts(text)) {
+  if(!script.complete)continue;
+  const original=script.code,start=script.start;
   try {
    const candidate=formatScript(original,{parser:'babel',tabWidth:config.indent,endOfLine:text.includes('\r\n')?'crlf':'lf'});
    // 포맷 전후 AST의 의미와 literal 값을 확인합니다. 미지원 구문은 원문 보존합니다.
    const parser=require('prettier/plugins/babel');
    const clean=(value:unknown):unknown=>Array.isArray(value)?value.map(clean):value && typeof value==='object'?Object.fromEntries(Object.entries(value).filter(([key])=>!['start','end','loc','range','extra','tokens','comments','leadingComments','trailingComments','innerComments','__contentEnd'].includes(key)).map(([k,v])=>[k,clean(v)])):value;
    const ast=(code:string)=>clean(parser.parsers.babel.parse(code,{}));
-   if(!candidate.includes(']]>') && JSON.stringify(ast(original))===JSON.stringify(ast(candidate)) && candidate!==original)edits.push({start,end:start+original.length,text:candidate});
+   if(!candidate.includes(']]>') && JSON.stringify(ast(original))===JSON.stringify(ast(candidate)) && candidate!==original)edits.push({start,end:script.end,text:script.encode(candidate)});
   } catch { /* Nexacro 전용 또는 파싱 불가 구문은 그대로 보존합니다. */ }
  }
  return edits;
 }
 export function applyEdits(text:string,edits:Edit[]):string {for(const e of [...edits].sort((a,b)=>b.start-a.start))text=text.slice(0,e.start)+e.text+text.slice(e.end);return text;}
+
+export {symbols,symbolAt,renameSymbol,complete} from './language-model';
+
+export {scripts,scriptAt,refactorScriptToCdata} from './scripts';

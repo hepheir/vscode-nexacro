@@ -47,3 +47,31 @@ code --install-extension nexacro-syntax.vsix
 소스에서는 Node.js 26 환경에서 `npm ci` 후 `npm run package:vsix`를 실행하세요.
 산출물은 `artifacts/nexacro-syntax.vsix`입니다. 릴리즈 빌드는 semantic-release가
 계산한 버전을 VSIX manifest에 반영하며, 패키징 실패 시 발행하지 않습니다.
+
+## 로컬 빌드와 설치
+
+Node.js 26과 npm, VS Code의 `code` 명령을 사용합니다.
+
+```sh
+npm ci
+npm test
+npm run package
+npm run pack:cli
+code --install-extension ./artifacts/nexacro-syntax.vsix --force
+npm install --prefix /tmp/nexacro-cli ./artifacts/nexacro-syntax-1.0.0.tgz
+/tmp/nexacro-cli/node_modules/.bin/nexacro-syntax lint fixtures
+```
+
+`format --check 경로`는 변경이 필요하면 1, `format --write 경로`는 파일에 적용합니다. 파일과 디렉터리를 지원합니다. 설정은 가장 가까운 `nexacro-syntax.json`의 `{"indent":2}`입니다. 패키징 명령이 확장의 잠금 파일 의존성도 설치합니다. 외부 게시 없이 로컬 파일을 생성합니다.
+
+Dataset/Column의 ID 및 BindItem datasetid/columnid에서 정의 이동·호버·참조를 지원하고 속성 값 입력 중 문서 선언을 제안합니다. 하나의 Form과 유일한 이름만 해석하며 미완성 XML에는 제한됩니다. 이름 변경은 Script와 동적 표현식이 없는 문서에서 충돌 없는 이름만 허용합니다. 전역 또는 스크립트 문자열 참조를 추측하여 변경하지 않습니다.
+
+## 참조·이름 변경·Refactor 사용 (작업 브랜치 최신)
+
+심볼 위에서 VS Code의 **Find All References** 또는 **Peek References**를 사용합니다. 둘 다 확장의 ReferenceProvider 결과를 사용합니다. Dataset·Column·이벤트 핸들러와 지원 컴포넌트(Button/Edit/Static/Grid/Combo/CheckBox/Div/Tab/Tabpage)의 같은 문서 정적 참조를 대상으로 합니다. 컴포넌트는 BindItem의 compid와 지원 Script의 `this.component`를 연결합니다. 단순 경로만 지원하며 `Div.form.child`, 외부 Form url, 동적 인덱스·별칭은 해석하지 않습니다.
+
+**Rename Symbol(F2)**은 XML 문법이 유효하고 선언이 유일하며 충돌·미분석 참조·Script·동적 표현식이 없는 문서에만 편집을 반환합니다. 안전성을 확인할 수 없으면 거부합니다. 다른 파일의 같은 ID를 문자열 검색으로 변경하지 않습니다.
+
+지원하는 일반 XML Script 본문 안에서 **Refactor...**를 열면 **Script XML 본문을 CDATA로 변환**을 선택할 수 있습니다. 디코딩된 스크립트 문자열을 그대로 CDATA에 넣는 실제 WorkspaceEdit입니다. 이미 CDATA이거나 미완성·미지원 본문, XML 오류, CR 또는 `]]>`가 있는 본문에는 액션을 제공하지 않습니다. 이 액션은 함수 추출이나 JS 이름 변경이 아닙니다.
+
+구현 근거: [Nexacro 17 컴포넌트·이벤트·중첩 경로 가이드](https://docs.tobesoft.com/development_tools_guide_nexacro_17_en_kr/291573eaa68db4ad), [VS Code 언어 Provider 공식 문서](https://code.visualstudio.com/api/language-extensions/programmatic-language-features). 파일 간 참조는 외부 Form 로딩과 프로젝트 서비스 경로 해석이 없어 이번 구현에서 제외했습니다. 실제 Nexacro 런타임 검증은 별도입니다.
