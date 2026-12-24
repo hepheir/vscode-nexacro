@@ -48,6 +48,26 @@ code --install-extension nexacro-syntax.vsix
 산출물은 `artifacts/nexacro-syntax.vsix`입니다. 릴리즈 빌드는 semantic-release가
 계산한 버전을 VSIX manifest에 반영하며, 패키징 실패 시 발행하지 않습니다.
 
+## develop 소스를 한 명령으로 설치 (macOS)
+
+사전 요건은 Bash, curl, Git, **Node.js 26과 npm**, **VS Code 1.91 이상 및 PATH의 `code` CLI**입니다. macOS에서는 VS Code 명령 팔레트의 **Shell Command: Install 'code' command in PATH**를 먼저 실행합니다. GitHub와 npm registry에 접근할 수 있어야 합니다.
+
+체크아웃 없이 다음 한 줄을 실행합니다. 다운로드 실패도 실패 코드로 반환하도록 pipefail을 사용합니다.
+
+```sh
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/hepheir/vscode-nexacro/develop/scripts/install-develop.sh | bash'
+```
+
+이 명령은 임시 디렉터리에 **develop만 clone**하고 정확한 커밋 SHA를 출력합니다. 잠금 파일 기반 `npm ci` → 기존 `npm run package:vsix` → `code --install-extension ... --force` 순서로 실행하며, 성공·실패 시 임시 clone을 삭제합니다. 빌드 실패 시 설치하지 않고, 설치 실패도 비정상 종료 코드로 전달합니다. 현재 디렉터리와 사용자 체크아웃은 수정하지 않습니다. 동일 확장 ID를 덮어쓰므로 개발판 설치를 원할 때 사용하세요. develop manifest의 버전(현재 0.1.0)은 공개 릴리즈 버전과 다를 수 있으며 이 명령은 태그·릴리즈를 발행하지 않습니다. 설치 후 **Developer: Reload Window**를 실행합니다.
+
+격리 설치는 같은 진입점에 VS Code 경로 옵션을 전달합니다. `VSCODE_CLI`로 다른 CLI 실행 파일도 지정할 수 있습니다.
+
+```sh
+bash -o pipefail -c 'curl -fsSL https://raw.githubusercontent.com/hepheir/vscode-nexacro/develop/scripts/install-develop.sh | bash -s -- --extensions-dir /tmp/nexacro-dev-extensions --user-data-dir /tmp/nexacro-dev-profile'
+```
+
+macOS에서 실제 설치를 검증했습니다. Linux Bash도 지원 대상으로 처리하지만 실제 Linux VS Code 설치는 별도 검증이며, Windows 기본 PowerShell/cmd는 이 스크립트의 지원 범위가 아닙니다. 기본 사용자 확장을 유지하려면 위 격리 옵션을 사용하세요.
+
 ## 로컬 빌드와 설치
 
 Node.js 26과 npm, VS Code의 `code` 명령을 사용합니다.
