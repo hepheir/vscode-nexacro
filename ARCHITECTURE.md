@@ -220,3 +220,47 @@ sequenceDiagram
 ### 통합 상태
 
 위 작업 브랜치 설명은 개발 중 상태를 기록한 것입니다. 이번 통합에서는 Script 공통 추출·위치 매핑과 정적 언어 Provider 및 코드 액션을 develop/main 배포 대상으로 포함합니다. 기존 semantic-release 및 VSIX 버전 주입·첨부 흐름을 그대로 사용합니다.
+
+## 로컬 탐색 진단 수정본
+
+Grid의 binddataset 및 Cell의 bind 컬럼을 범위 모델에 연결합니다. Script 분석은 Nexacro include 지시문을 같은 길이의 공백으로 마스킹한 AST와 기존 원문 매핑을 사용하며, 이벤트 매개변수 타입 표기는 탐색 전용 Babel TS 파서로 읽습니다. 포맷은 include/미지원 구문을 보호합니다.
+
+VS Code의 includes 모듈은 로컬 XPRJ/TypeDefinition Service 경로와 상대 XJS를 읽기만 하고 실행하지 않습니다. 유일한 정적 멤버에 대해 URI를 가진 정의·참조 Location을 반환합니다. XJS 전용 Provider는 일반 JS 언어를 가로채지 않습니다. 프로젝트 전체 역방향 인덱스·별칭·외부 Form 로딩·Script 이름 변경은 범위 밖입니다.
+
+XML 포맷은 원문 토큰 구조로 열 1 및 닫는 태그도 정렬하되 데이터/혼합 텍스트 구간을 보호합니다. 같은 줄 태그를 분할하지 않습니다. formatReport는 편집과 changed/unchanged/protected 상태 및 보호 사유를 반환해 0 edits의 의미를 구분합니다.
+
+## 순차 포맷 파이프라인과 Nexacro 강조 규칙
+
+공통 `format` 진입점은 XML 유효성을 확인하고 기존 XML 구조 편집을 중간 문자열에 적용한 뒤, 그 중간 문자열의 Script 영역을 다시 추출하여 최신 위치에서 기존 Prettier/AST 보존 검사를 수행합니다. 최종 문자열이 다를 때만 기존 Edit 배열 Interface로 원문 전체를 대체하는 편집 하나를 반환합니다. CLI와 VS Code는 같은 결과를 한 번에 적용하며 중간 결과를 저장하지 않습니다. 미지원 Script와 include는 본문을 유지해도 안전한 XML 변경은 반영합니다. `xml:space="preserve"` 및 혼합 텍스트 구간을 보호하고 CRLF를 유지합니다. Output 보호 사유 판정도 같은 Script 마스킹을 사용합니다.
+
+`.xjs`와 지원 XFDL Script(CDATA 및 일반 XML 본문)는 `source.nexacro-xjs` 규칙을 공유하고 기존 `source.js` grammar를 포함합니다. include 키워드/경로, function 매개변수의 Nexacro 타입 표기를 추가하며 Grid 내부 Cell text의 bind:컬럼은 XML 규칙에서만 인식합니다. TextMate는 엔티티 디코딩/의미 분석기가 아니며 이름 해석이나 지원 런타임 호환성을 보장하지 않습니다. 테스트 전용 JS/XML grammar fixture와 실제 Oniguruma로 토큰 범위 및 주석/문자열/일반 속성/미지원 Script 음성 사례를 검증합니다.
+
+
+## LSP 실행 구조
+
+순차 포맷·TextMate와 공통 코어를 유지하며 언어 기능을 로컬 서버로 분리합니다. 앞 절의 직접 VS Code Provider 설명은 이전 구조이고, 현재 develop은 다음 통신 경로를 사용합니다.
+
+```mermaid
+flowchart LR
+  Editor[VS Code] --> Client[LanguageClient]
+  Client <-->|IPC / LSP| Server[번들 로컬 LanguageServer]
+  Server --> Bridge[기존 핸들러 호환 어댑터]
+  Bridge --> Analysis[공통 XFDL / XJS 분석 및 include]
+  Server --> Core[공통 lint / format]
+  CLI --> Core
+  Editor --> Grammar[TextMate grammar]
+```
+
+`extension.ts`는 클라이언트·Output·설정 감시·종료만 담당하며 직접 언어 Provider를 등록하지 않습니다. `server/main.ts`는 incremental 문서 동기화, 최신 미저장 문서, 버전별 진단 및 문서 종료 시 진단 제거, 요청 응답과 shutdown/exit를 연결합니다. `server/bridge.ts`는 기존 provider 형태의 핸들러를 서버 내부에서 수집하고 URI/위치/WorkspaceEdit를 LSP 자료형으로 직렬화합니다. 이 호환층은 서버 빌드에서만 vscode import를 대체하므로 편집기에 중복 Provider를 만들지 않습니다. 기존 Script UTF-16 매핑·Form 범위·읽기 전용 include 분석·안전 거부를 그대로 재사용합니다.
+
+문서/저장 포맷은 동일 documentFormatting 요청이며 저장 시 실행 여부는 VS Code 설정이 결정합니다. CLI는 서버 프로세스를 거치지 않고 같은 코어를 호출합니다. 서버와 클라이언트를 별도 CommonJS 번들로 VSIX에 포함하며 IPC를 사용합니다. TextMate는 서버 없이 편집기에서 동작합니다. 상태/고정 오류 메시지는 표준 LogOutputChannel로 보내고 상세 LSP trace는 별도 채널과 opt-in 설정으로 분리합니다. 외부 Nexacro 코드는 실행하지 않습니다.
+
+현재 진단 범위는 기존 XFDL 린트이며 XJS의 별도 진단 엔진은 추가하지 않았습니다. 요청 취소·증분 분석 캐시·동적 워크스페이스 폴더 갱신·프로젝트 전체 역참조 인덱스는 후속입니다. 프로토콜의 incremental 동기화와 분석기의 매 요청 재분석은 구분합니다.
+
+### Script binding 및 rename 안전성 보완
+
+`core/script-symbols.ts`는 기존 `parseScriptAst`와 Babel traverse의 binding/scope를 사용해 지역 선언·참조·쓰기와 Form this를 분리합니다. 일반 함수의 동적 this, this 별칭·동적 접근·lookup 및 lexical 이름 포획은 안전 거부합니다. `vscode/script-navigation.ts`는 기존 include 경로 해석기를 재사용해 Form별 그래프를 만들고, 실제로 연결된 단 하나의 선언만 공유합니다. 역방향 탐색은 워크스페이스의 제한된 XFDL/XJS 스캔으로 소비자를 찾습니다(지속 인덱스 아님). 원문 편집 범위는 scripts의 UTF-16 매핑을 사용합니다.
+
+새 분석은 열린 문서 스냅샷을 우선하고 심볼 편집 전에 내용/버전이 동일한지 확인합니다. 서버는 클라이언트가 지원할 때 versioned documentChanges를 반환합니다. 닫힌 파일의 버전은 null입니다. XML/Script 파싱 오류·알 수 없는 Script·모호한 include/선언·범위 초과에서는 부분 rename을 하지 않습니다. 지역 함수 안의 lexical binding은 파일 간 검색 없이 같은 binding의 사용만 처리합니다. 복잡한 중첩 this 경로의 기존 탐색은 유지하되 새 정적 rename은 직접 this.member 중심으로 제한합니다.
+
+포맷은 XML 구조 정렬 이후 whitespace-only Script/CDATA 경계를 정리하고 중간 문자열을 재분석해 Script를 포맷합니다. CDATA 시작 구분자는 Script 시작 태그에 붙고 코드 앞 줄바꿈은 AST 의미를 유지합니다. 기존 xml:space 보존 조건은 Script 포맷에도 적용합니다. CLI와 LSP formatting은 같은 최종 문자열을 사용합니다. Studio 실행 전후 비교는 환경 접근 문제로 미완료입니다. 정적/호스트 검증이 실제 런타임 호환을 보장하지 않습니다.

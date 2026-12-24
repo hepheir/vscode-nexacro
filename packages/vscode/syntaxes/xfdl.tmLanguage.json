@@ -8,7 +8,67 @@
       "contentName": "source.js",
       "patterns": [
         {
-          "include": "source.js"
+          "include": "source.nexacro-xjs"
+        }
+      ]
+    },
+    {
+      "begin": "<Script\\b(?![^>]*\\btype\\s*=\\s*[\"\\'](?!xscript5\\.1[\"\\']))[^>]*>",
+      "end": "</Script\\s*>",
+      "name": "meta.embedded.block.javascript",
+      "contentName": "source.nexacro-xjs",
+      "patterns": [
+        {
+          "match": "&(?:lt|gt|amp|quot|apos|#\\d+|#x[\\da-fA-F]+);",
+          "name": "constant.character.entity.xml"
+        },
+        {
+          "include": "source.nexacro-xjs"
+        }
+      ]
+    },
+    {
+      "begin": "<Grid\\b(?:\"[^\"]*\"|\\'[^\\']*\\'|[^\\'\">])*>",
+      "end": "</Grid\\s*>",
+      "name": "meta.grid.nexacro",
+      "patterns": [
+        {
+          "begin": "(<)(Cell)\\b",
+          "end": "/?>",
+          "beginCaptures": {
+            "2": {
+              "name": "entity.name.tag.xml"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\b(text)(\\s*=\\s*)([\"\\'])(bind:)([\\w]+)(\\3)",
+              "captures": {
+                "1": {
+                  "name": "entity.other.attribute-name.xml"
+                },
+                "4": {
+                  "name": "keyword.control.binding.nexacro"
+                },
+                "5": {
+                  "name": "variable.other.column.nexacro"
+                }
+              }
+            },
+            {
+              "begin": "\"",
+              "end": "\"",
+              "name": "string.quoted.double.xml"
+            },
+            {
+              "begin": "'",
+              "end": "'",
+              "name": "string.quoted.single.xml"
+            }
+          ]
+        },
+        {
+          "include": "text.xml"
         }
       ]
     },

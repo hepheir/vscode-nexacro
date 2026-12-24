@@ -1,0 +1,60 @@
+{
+  "scopeName": "source.nexacro-xjs",
+  "patterns": [
+    {
+      "match": "^\\s*(include)\\s+([\"\\'])([^\"\\'\\r\\n]+)(\\2)\\s*(;)?",
+      "captures": {
+        "1": {
+          "name": "keyword.control.import.nexacro"
+        },
+        "2": {
+          "name": "punctuation.definition.string.begin.nexacro"
+        },
+        "3": {
+          "name": "string.quoted.include-path.nexacro"
+        },
+        "4": {
+          "name": "punctuation.definition.string.end.nexacro"
+        }
+      }
+    },
+    {
+      "begin": "\\b(function)\\s*(\\w+\\s*)?(\\()",
+      "end": "\\)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.function.js"
+        }
+      },
+      "name": "meta.function.parameters.nexacro",
+      "patterns": [
+        {
+          "match": "\\b([A-Za-z_]\\w*)(\\s*:\\s*)(nexacro)(\\.)([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "variable.parameter.js"
+            },
+            "2": {
+              "name": "punctuation.separator.type.nexacro"
+            },
+            "3": {
+              "name": "entity.name.namespace.nexacro"
+            },
+            "4": {
+              "name": "punctuation.accessor.js"
+            },
+            "5": {
+              "name": "entity.name.type.nexacro"
+            }
+          }
+        },
+        {
+          "include": "source.js"
+        }
+      ]
+    },
+    {
+      "include": "source.js"
+    }
+  ]
+}

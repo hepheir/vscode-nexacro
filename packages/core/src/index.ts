@@ -1,4 +1,4 @@
-import {scripts} from './scripts';
+import {scripts,includeDirectives} from './scripts';
 import { format as formatScript } from '@prettier/sync';
 import { XMLValidator } from 'fast-xml-parser';
 import fs from 'node:fs';
@@ -54,30 +54,67 @@ export function lint(text:string,_config:Config=defaults):Diagnostic[] {
 export type Edit={start:number;end:number;text:string};
 export function format(text:string,config:Config=defaults):Edit[] {
  if(lint(text,config).some(d=>d.code==='xml'))throw Error('XML 오류로 포맷할 수 없습니다.');
- // 문자열/CDATA/텍스트 노드는 그대로 보존하고 요소 사이의 줄 들여쓰기만 정리합니다.
+ const xml=applyEdits(text,formatXml(text,config));
+ const intermediate=applyEdits(xml,formatCdataPlacement(xml));
+ // XML 들여쓰기로 이동한 본문 위치는 중간 문자열을 다시 분석하여 얻습니다.
+ const output=applyEdits(intermediate,formatScripts(intermediate,config));
+ return output===text?[]:[{start:0,end:text.length,text:output}];
+}
+function formatCdataPlacement(text:string):Edit[]{
+ const edits:Edit[]=[],all=nodes(text),eol=text.includes('\r\n')?'\r\n':'\n';
+ for(const script of scripts(text).filter(s=>s.cdata&&s.complete)){
+  const element=all.find(n=>n.start===script.elementStart)!;let preserve=false;
+  for(let n:Node|undefined=element;n;n=n.parent)if(n.attrs['xml:space']?.value==='preserve')preserve=true;
+  if(preserve)continue;
+  const gap=text.slice(element.end,script.start),match=/^\s*<!\[CDATA\[$/.exec(gap);
+  if(!match)continue;
+  const marker=script.start-9;if(marker!==element.end)edits.push({start:element.end,end:marker,text:''});
+  if(!/^\r?\n/.test(script.code))edits.push({start:script.start,end:script.start,text:eol});
+ }
+ return edits;
+}
+function maskedXml(text:string){
  let masked=text;for(const script of [...scripts(text)].reverse())masked=masked.slice(0,script.start)+masked.slice(script.start,script.end).replace(/[^\r\n]/g,' ')+masked.slice(script.end);
- const stripped=masked.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g,'');
- if(/>[^<]*[^\s<][^<]*</.test(stripped))return [];
+ return masked.replace(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g,m=>m.replace(/[^\r\n]/g,' '));
+}
+function formatXml(text:string,config:Config):Edit[] {
+ if(lint(text,config).some(d=>d.code==='xml'))throw Error('XML 오류로 포맷할 수 없습니다.');
+ // 문자열/CDATA/텍스트 노드는 그대로 보존하고 요소 사이의 줄 들여쓰기만 정리합니다.
+ const stripped=maskedXml(text);
+ const mixed=new Set<Node>();
+ const mixedNodes=nodes(text);for(const m of stripped.matchAll(/>([^<]+)</g)){if(!m[1].trim())continue;const at=m.index!+1;const owner=mixedNodes.filter(n=>n.end<=at&&(n.closeStart??-1)>=at+m[1].length).at(-1);if(owner)mixed.add(owner);}
  const all=nodes(text),edits:Edit[]=[];
  const protectedRanges=[...text.matchAll(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g)].map(m=>[m.index!,m.index!+m[0].length]);
- for(const m of text.matchAll(/(^|\r?\n)([ \t]+)(?=<\/?[A-Za-z_])/g)) {
+ for(const m of text.matchAll(/(^|\r?\n)([ \t]*)(?=<\/?[A-Za-z_])/g)) {
   const start=m.index!+m[1].length,end=start+m[2].length;
+
   if(protectedRanges.some(([a,b])=>start>=a&&start<b))continue;
   const preceding=text.slice(0,start);const last=preceding.lastIndexOf('>');
   if(last<0||preceding.slice(last+1).trim())continue;
   // 혼합 콘텐츠의 공백은 의미를 가질 수 있으므로 해당 부모는 건너뜁니다.
   const next=all.find(n=>n.start===end);let parent=next?.parent;
-  if(!next){const close=/^<\/([^\s>]+)/.exec(text.slice(end));parent=close?all.filter(n=>n.name===close[1]&&n.start<end).at(-1)?.parent:undefined;}
-  if(!next)continue;
+  const closing=all.find(n=>n.closeStart===end);
+  if(!next&&!closing)continue;
+  if(closing)parent=closing.parent;
+  let protectedText=false;for(let p=closing??parent;p;p=p.parent)if([...mixed].some(n=>n.start===p!.start))protectedText=true;
+  for(let p=closing??next??parent;p;p=p.parent)if(p.attrs['xml:space']?.value==='preserve')protectedText=true;
+  if(protectedText)continue;
   if(parent && !['FDL','Form','Layouts','Layout','Objects','Bind','Dataset','ColumnInfo','Rows','Row'].includes(parent.name))continue;
   let depth=0;for(let p=parent;p;p=p.parent)depth++;
   const value=' '.repeat(depth*config.indent);if(value!==m[2])edits.push({start,end,text:value});
  }
+ return edits;
+}
+function formatScripts(text:string,config:Config):Edit[] {
+ const edits:Edit[]=[],all=nodes(text);
  for(const script of scripts(text)) {
-  if(!script.complete)continue;
+  let preserve=false;for(let n=all.find(n=>n.start===script.elementStart);n;n=n.parent)if(n.attrs['xml:space']?.value==='preserve')preserve=true;
+  if(preserve)continue;
+  if(!script.complete||includeDirectives(script.code).length)continue;
   const original=script.code,start=script.start;
   try {
-   const candidate=formatScript(original,{parser:'babel',tabWidth:config.indent,endOfLine:text.includes('\r\n')?'crlf':'lf'});
+   const formatted=formatScript(original,{parser:'babel',tabWidth:config.indent,endOfLine:text.includes('\r\n')?'crlf':'lf'});
+   const candidate=(script.cdata?(text.includes('\r\n')?'\r\n':'\n'):'')+formatted;
    // 포맷 전후 AST의 의미와 literal 값을 확인합니다. 미지원 구문은 원문 보존합니다.
    const parser=require('prettier/plugins/babel');
    const clean=(value:unknown):unknown=>Array.isArray(value)?value.map(clean):value && typeof value==='object'?Object.fromEntries(Object.entries(value).filter(([key])=>!['start','end','loc','range','extra','tokens','comments','leadingComments','trailingComments','innerComments','__contentEnd'].includes(key)).map(([k,v])=>[k,clean(v)])):value;
@@ -91,4 +128,15 @@ export function applyEdits(text:string,edits:Edit[]):string {for(const e of [...
 
 export {symbols,symbolAt,renameSymbol,complete} from './language-model';
 
-export {scripts,scriptAt,refactorScriptToCdata} from './scripts';
+export {scripts,scriptAt,refactorScriptToCdata,includeDirectives,parseScriptAst} from './scripts';
+
+export function formatReport(text:string,config:Config=defaults){
+ const edits=format(text,config);const reasons:string[]=[];
+ const supported=new Set(scripts(text).map(s=>s.elementStart));if(nodes(text).some(n=>n.name==='Script'&&!supported.has(n.start)))reasons.push('unsupported or incomplete Script');
+ const stripped=maskedXml(text);
+ if(/>[^<]*[^\s<][^<]*</.test(stripped))reasons.push('XML text content protected');
+ for(const script of scripts(text)){if(includeDirectives(script.code).length)reasons.push('include Script formatting protected');try{require('prettier/plugins/babel').parsers.babel.parse(script.code,{});}catch{reasons.push('Script syntax unsupported');}}
+ return {edits,status:edits.length?'changed':reasons.length?'protected':'unchanged',reasons};
+}
+
+export {scriptBindings} from './script-symbols';

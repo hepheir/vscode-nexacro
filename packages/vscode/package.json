@@ -5,14 +5,15 @@
   "version": "0.1.0",
   "publisher": "local-nexacro",
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.91.0"
   },
   "categories": [
     "Programming Languages"
   ],
   "main": "./dist/extension.cjs",
   "activationEvents": [
-    "onLanguage:xfdl"
+    "onLanguage:xfdl",
+    "onLanguage:nexacro-xjs"
   ],
   "contributes": {
     "languages": [
@@ -22,6 +23,12 @@
           ".xfdl"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "nexacro-xjs",
+        "extensions": [
+          ".xjs"
+        ]
       }
     ],
     "grammars": [
@@ -32,11 +39,41 @@
         "embeddedLanguages": {
           "meta.embedded.block.javascript": "javascript"
         }
+      },
+      {
+        "language": "nexacro-xjs",
+        "scopeName": "source.nexacro-xjs",
+        "path": "./syntaxes/xjs.tmLanguage.json"
+      }
+    ],
+    "configuration": {
+      "title": "Nexacro Syntax",
+      "properties": {
+        "nexacro.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "description": "Opt-in LSP trace. May contain document content."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "nexacro.stopLanguageServer",
+        "title": "Nexacro Syntax: Stop Language Server"
+      },
+      {
+        "command": "nexacro.restartLanguageServer",
+        "title": "Nexacro Syntax: Restart Language Server"
       }
     ]
   },
   "dependencies": {
-    "prettier": "^3.10.3",
-    "@prettier/sync": "^0.6.1"
+    "@prettier/sync": "^0.6.1",
+    "prettier": "^3.10.3"
   }
 }

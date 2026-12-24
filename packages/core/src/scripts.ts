@@ -32,3 +32,9 @@ export function refactorScriptToCdata(text:string,position:number){
  // XML 표현만 변경하고 디코딩된 스크립트 문자열은 그대로 둡니다.
  return {start:script.start,end:script.end,text:'<![CDATA['+script.code+']]>'};
 }
+
+export function includeDirectives(code:string){return [...code.matchAll(/^\s*include\s+(["'])([^"'\r\n]+)\1\s*;?[^\S\r\n]*$/gm)].map(m=>({path:m[2],start:m.index!+m[0].indexOf(m[1])+1,end:m.index!+m[0].lastIndexOf(m[1])}));}
+export function parseScriptAst(code:string){
+ const masked=code.replace(/^\s*include\s+(["'])([^"'\r\n]+)\1\s*;?[^\S\r\n]*$/gm,m=>m.replace(/[^\r\n]/g,' '));
+ const parsers=require('prettier/plugins/babel').parsers;try{return parsers.babel.parse(masked,{});}catch{return parsers['babel-ts'].parse(masked,{});}
+}
