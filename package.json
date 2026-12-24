@@ -12,23 +12,31 @@
     "typecheck": "tsc --noEmit",
     "package:vsix": "npm run build && node scripts/package.mjs",
     "package": "npm run package:vsix",
-    "pack:cli": "npm run build && node -e \"require('node:fs').mkdirSync('artifacts',{recursive:true})\" && npm pack --pack-destination artifacts"
+    "pack:cli": "npm run build && node -e \"require('node:fs').mkdirSync('artifacts',{recursive:true})\" && npm pack --pack-destination artifacts",
+    "test:host": "npm run package:vsix && node scripts/test-host.mjs"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "@babel/traverse": "^7.29.20",
     "@prettier/sync": "^0.6.1",
     "fast-xml-parser": "^5.12.1",
-    "prettier": "^3.10.3"
+    "prettier": "^3.10.3",
+    "vscode-languageclient": "^12.0.0",
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "vscode-uri": "^3.2.0"
   },
   "devDependencies": {
+    "@types/babel__traverse": "^7.28.0",
     "@types/node": "^26.6.12",
     "@types/vscode": "^1.150.0",
     "@vscode/vsce": "4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.1.2",
+    "vscode-jsonrpc": "^10.0.2",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.4.1"
   },
